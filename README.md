@@ -8,7 +8,15 @@ The system classifies single heartbeats from ECG recordings into the five AAMI c
 
 ## Status
 
-Planning is done. The code has not been written yet.
+Data download, preprocessing and the patient split are written and tested. No model results yet.
+
+```powershell
+py -3.14 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m src.download
+.venv\Scripts\python.exe -m src.preprocess
+.venv\Scripts\python.exe -m pytest
+```
 
 ## Classes
 
