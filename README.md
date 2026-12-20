@@ -8,7 +8,15 @@ The system classifies single heartbeats from ECG recordings into the five AAMI c
 
 ## Status
 
-Planning is done. The code has not been written yet.
+Data download, preprocessing, the patient split and a first CNN are done. On unseen patients the CNN finds most ventricular beats but misses most supraventricular and fusion beats. Numbers are in `models/cnn_metrics.json`. Train it with `python -m src.train`.
+
+```powershell
+py -3.14 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m src.download
+.venv\Scripts\python.exe -m src.preprocess
+.venv\Scripts\python.exe -m pytest
+```
 
 ## Classes
 
