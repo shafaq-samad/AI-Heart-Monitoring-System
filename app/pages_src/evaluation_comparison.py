@@ -1,7 +1,6 @@
 import matplotlib
 
 matplotlib.use("Agg")
-from matplotlib.colors import LinearSegmentedColormap
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -21,6 +20,7 @@ from lib.evaluation import (
     runs_dataframe,
     summarise_by_variant,
 )
+from lib.matrix_view import matrix_html
 from lib.model_io import get_split_indices, load_beats, load_model
 from lib.predict import predict_beats, time_per_beat_ms
 from src.config import MODELS_DIR
@@ -135,42 +135,6 @@ def _plot_per_class(table: pd.DataFrame) -> plt.Figure:
     axis.set_title("Chosen CNN test performance by class")
     axis.set_axisbelow(True)
     axis.legend(frameon=False)
-    figure.tight_layout()
-    style_chart(figure)
-    return figure
-
-
-def _plot_confusion(cm: np.ndarray, title: str, decimals: bool = False) -> plt.Figure:
-    colors = chart_colors()
-    color_map = LinearSegmentedColormap.from_list(
-        "navcorp_confusion",
-        colors["confusion"],
-    )
-    figure, axis = plt.subplots(figsize=(5.4, 4.7))
-    image = axis.imshow(cm, cmap=color_map, vmin=0)
-    figure.colorbar(image, ax=axis, fraction=0.046, pad=0.04)
-    axis.set_xticks(np.arange(len(CLASSES)), CLASSES)
-    axis.set_yticks(np.arange(len(CLASSES)), CLASSES)
-    axis.set_xlabel("Predicted class")
-    axis.set_ylabel("True class")
-    axis.set_title(title)
-    threshold = float(np.max(cm)) / 2 if np.size(cm) else 0
-    for row in range(len(CLASSES)):
-        for column in range(len(CLASSES)):
-            text = f"{cm[row, column]:.2f}" if decimals else f"{int(cm[row, column]):,}"
-            axis.text(
-                column,
-                row,
-                text,
-                ha="center",
-                va="center",
-                color=(
-                    colors["annotation_high"]
-                    if cm[row, column] > threshold
-                    else colors["annotation_low"]
-                ),
-                fontsize=8,
-            )
     figure.tight_layout()
     style_chart(figure)
     return figure
@@ -372,7 +336,7 @@ with chart_column:
     plt.close(class_figure)
 
 st.subheader("Confusion matrix")
-st.caption("Counts are shown with true classes as rows and predicted classes as columns.")
+st.caption("Rows are true classes and columns are predicted classes. Outlined cells are correct predictions.")
 inspectable_runs = [*runs, *classical_entries]
 run_labels = [
     *(f"CNN {run['variant']} · seed {run['seed']}" for run in runs),
@@ -394,17 +358,9 @@ counts_matrix = confusion_array(selected_run)
 normalized_matrix = normalise_rows(counts_matrix)
 counts_column, normalized_column = st.columns(2)
 with counts_column:
-    counts_figure = _plot_confusion(counts_matrix, "Counts")
-    st.pyplot(counts_figure, clear_figure=True)
-    plt.close(counts_figure)
+    st.html(matrix_html(counts_matrix, "Counts", chart_colors()))
 with normalized_column:
-    normalized_figure = _plot_confusion(
-        normalized_matrix,
-        "Row-normalized",
-        decimals=True,
-    )
-    st.pyplot(normalized_figure, clear_figure=True)
-    plt.close(normalized_figure)
+    st.html(matrix_html(normalized_matrix, "Row-normalized", chart_colors(), decimals=True))
 
 st.subheader("Results across seeds")
 st.caption("The intervals below show one standard deviation across three seeds.")
@@ -542,6 +498,4 @@ if st.button("Verify chosen model against saved test metrics"):
             st.success("The recomputed confusion matrix matches the saved metrics.")
         else:
             st.warning("The recomputed confusion matrix does not match the saved metrics.")
-            actual_figure = _plot_confusion(verified_matrix, "Recomputed counts")
-            st.pyplot(actual_figure, clear_figure=True)
-            plt.close(actual_figure)
+            st.html(matrix_html(verified_matrix, "Recomputed counts", chart_colors()))
