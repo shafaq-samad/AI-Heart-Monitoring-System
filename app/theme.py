@@ -46,6 +46,44 @@ def apply_theme() -> None:
             overflow: visible;
             text-overflow: clip;
         }
+        .cm {
+            max-width: 500px;
+            margin: 0 auto;
+            font-family: "Geist", "Segoe UI", sans-serif;
+            font-size: 0.875rem;
+        }
+        .cm-title, .cm-foot { padding-left: 3.5rem; text-align: center; }
+        .cm-title { font-weight: 600; }
+        .cm-foot { margin-top: 0.5rem; }
+        .cm-body { display: flex; align-items: center; }
+        .cm-side {
+            width: 1.5rem;
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            text-align: center;
+        }
+        .cm-grid {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 2rem repeat(5, minmax(0, 1fr));
+            gap: 4px;
+        }
+        .cm-label { display: grid; place-items: center; min-height: 1.75rem; }
+        .cm-cell {
+            display: grid;
+            place-items: center;
+            aspect-ratio: 1.15;
+            border-radius: 6px;
+            font-variant-numeric: tabular-nums;
+            animation: cm-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+        }
+        .cm-right { outline: 2px solid #8D94D4; outline-offset: -1px; }
+        @keyframes cm-in {
+            from { opacity: 0; transform: scale(0.6); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .cm-cell { animation: none; }
+        }
         .app-disclaimer {
             position: fixed;
             z-index: 1000;

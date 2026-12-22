@@ -73,3 +73,13 @@ def test_evaluation_page_loads_with_headline_comparison():
     assert "Model" in headline_table.columns
     if not (ROOT / "models" / "classical_metrics.json").is_file():
         assert "Waiting for classical model results" in headline_table["Model"].tolist()
+
+    before = [element.value for element in app.get("html") if 'class="cm"' in element.value]
+    assert len(before) == 2
+    assert before[0].count('class="cm-cell') == 25
+    run_picker = next(box for box in app.selectbox if box.label == "Run to inspect")
+    run_picker.select_index(0 if run_picker.index else 1).run(timeout=90)
+    assert not app.exception
+    after = [element.value for element in app.get("html") if 'class="cm"' in element.value]
+    assert len(after) == 2
+    assert after != before
