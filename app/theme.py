@@ -46,6 +46,49 @@ def apply_theme() -> None:
             overflow: visible;
             text-overflow: clip;
         }
+        [data-testid="stSidebar"] { border-right: 0; }
+        [data-testid="stSidebarHeader"] {
+            height: auto;
+            padding-top: 1.25rem;
+            padding-bottom: 1rem;
+            margin-bottom: 0.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        [data-testid="stSidebarHeader"] [data-testid="stSidebarLogo"] {
+            height: 2.5rem;
+            margin: 0;
+        }
+        [data-testid="stSidebarHeader"]::after {
+            content: "Heartbeat\\A Classification";
+            flex: 1;
+            order: 1;
+            margin-left: 0.6rem;
+            white-space: pre;
+            color: #FFFFFF;
+            font-family: "Big Shoulders Display", "Arial Narrow", sans-serif;
+            font-size: 1.35rem;
+            font-weight: 700;
+            line-height: 1.05;
+            text-transform: uppercase;
+        }
+        [data-testid="stSidebarCollapseButton"] { order: 2; }
+        [data-testid="stSidebarHeader"] > :first-child { flex: none; width: auto; }
+        [data-testid="stSidebarHeader"] { justify-content: flex-start; }
+        .brand-foot {
+            color: #B0B5DE;
+            font-size: 0.8rem;
+            line-height: 1.55;
+        }
+        [data-testid="stNavSectionHeader"] { color: #B0B5DE; }
+        [data-testid="stSidebarNavLink"] {
+            padding: 0.55rem 0.75rem;
+            border-radius: 8px;
+        }
+        [data-testid="stSidebarNavLink"]:hover { background: rgba(255, 255, 255, 0.08); }
+        [data-testid="stSidebarNavLink"][aria-current="page"] {
+            background: rgba(255, 255, 255, 0.14);
+            box-shadow: inset 3px 0 0 #FFFFFF;
+        }
         .cm {
             max-width: 500px;
             margin: 0 auto;
@@ -192,3 +235,13 @@ def render_disclaimer() -> None:
         f'style="background: {background}; color: {text}">{DISCLAIMER}</div>',
         unsafe_allow_html=True,
     )
+
+
+def render_sidebar_brand(icon: str) -> None:
+    """Show the logo above the page links and the course below them."""
+    st.logo(icon, size="large")
+    with st.sidebar:
+        st.html(
+            '<div class="brand-foot">CSL-411 Artificial Intelligence Lab<br>'
+            "BSE-5B, Fall 2026<br>Data: MIT-BIH, PhysioNet</div>"
+        )

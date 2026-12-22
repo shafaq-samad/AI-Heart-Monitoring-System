@@ -218,7 +218,7 @@ def test_alerts_and_report_map_kept_positions_to_original_data_rows():
     assert "<td>1</td><td>warning</td>" in report
     assert "<td>4</td><td>critical</td>" in report
     assert "Beat numbering is 1-based" in report
-    assert "int(kept_rows[beat_index]) + 1" in report
+    assert "Alerts use the same numbers." in report
 
 
 def test_export_rounding_and_numeric_values_use_no_scientific_notation():

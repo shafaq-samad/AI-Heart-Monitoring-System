@@ -25,7 +25,7 @@ from lib.model_io import get_split_indices, load_beats, load_model
 from lib.predict import predict_beats, time_per_beat_ms
 from src.config import MODELS_DIR
 from src.labels import CLASSES
-from theme import apply_theme, chart_colors, render_disclaimer, style_chart
+from theme import chart_colors, render_disclaimer, style_chart
 
 METRICS_PATH = MODELS_DIR / "cnn_metrics.json"
 CLASSICAL_PATH = MODELS_DIR / "classical_metrics.json"
@@ -240,7 +240,6 @@ def _verify_full_test(
     return verified, np.array_equal(verified, confusion_array(saved_run))
 
 
-apply_theme()
 render_disclaimer()
 st.title("Evaluation and Comparison")
 st.caption("How the CNN performs across the saved patient-wise test split.")

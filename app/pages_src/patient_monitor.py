@@ -8,7 +8,7 @@ import streamlit as st
 from lib.alerts import AlertConfig, evaluate_alerts, heart_rate_bpm
 from lib.model_io import CLASSES, get_split_indices, load_beats
 from lib.predict import predict_beats
-from theme import apply_theme, chart_colors, render_disclaimer, style_chart
+from theme import chart_colors, render_disclaimer, style_chart
 from src.config import FS
 
 PLAIN_LABELS = {
@@ -130,7 +130,12 @@ def _active_alert_at(
     return None
 
 
-apply_theme()
+def _move(step: int, beat_count: int) -> None:
+    """Runs before the page redraws, so quick clicks are not lost."""
+    position = int(st.session_state.get(POSITION_KEY, 1)) + step
+    st.session_state[POSITION_KEY] = min(max(position, 1), beat_count)
+
+
 render_disclaimer()
 st.title("Patient Monitor")
 
@@ -189,28 +194,28 @@ prediction = record_data["prediction"]
 beat_count = len(record_X)
 
 position = min(max(int(st.session_state.get(POSITION_KEY, 1)), 1), beat_count)
-st.session_state[POSITION_KEY] = position
+# Writing the same value again would overwrite a slider move that is still on its way
+if st.session_state.get(POSITION_KEY) != position:
+    st.session_state[POSITION_KEY] = position
 previous_column, slider_column, next_column = st.columns([1.5, 6, 1.5])
 with previous_column:
-    previous_clicked = st.button(
+    st.button(
         "Previous beat",
         disabled=position <= 1,
         use_container_width=True,
         key="patient_monitor_previous",
+        on_click=_move,
+        args=(-1, beat_count),
     )
 with next_column:
-    next_clicked = st.button(
+    st.button(
         "Next beat",
         disabled=position >= beat_count,
         use_container_width=True,
         key="patient_monitor_next",
+        on_click=_move,
+        args=(1, beat_count),
     )
-
-if previous_clicked:
-    position = max(1, position - 1)
-elif next_clicked:
-    position = min(beat_count, position + 1)
-st.session_state[POSITION_KEY] = position
 
 with slider_column:
     position = st.slider(

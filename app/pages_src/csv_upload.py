@@ -24,7 +24,7 @@ from lib.export import (
     summary_csv,
 )
 from src.config import FS, MODELS_DIR
-from theme import apply_theme, chart_colors, render_disclaimer, style_chart
+from theme import chart_colors, render_disclaimer, style_chart
 
 
 PLAIN_LABELS = {
@@ -36,6 +36,7 @@ PLAIN_LABELS = {
 }
 SAMPLE_PATH = Path(__file__).parents[1] / "static" / "sample" / "sample_beats.csv"
 SAMPLE_BYTES_KEY = "csv_upload_sample_bytes"
+MAX_ALERT_CARDS = 10
 
 
 @st.cache_data(show_spinner=False)
@@ -175,7 +176,6 @@ def _plot_confusion(confusion: np.ndarray) -> plt.Figure:
     return figure
 
 
-apply_theme()
 render_disclaimer()
 st.title("CSV Upload")
 
@@ -351,7 +351,7 @@ if validation.n_rows_kept < validation.n_rows_in:
     )
 if analysis["alerts"]:
     level_icons = {"info": "ⓘ", "warning": "⚠", "critical": "‼"}
-    for alert in analysis["alerts"]:
+    for alert in analysis["alerts"][:MAX_ALERT_CARDS]:
         alert_row = int(validation.kept_rows[alert["beat_index"]]) + 1
         with st.container(border=True):
             st.markdown(
@@ -359,6 +359,11 @@ if analysis["alerts"]:
                 f"· beat_number {alert_row} · `{alert['rule']}`"
             )
             st.write(alert["message"])
+    if len(analysis["alerts"]) > MAX_ALERT_CARDS:
+        st.caption(
+            f"Showing the first {MAX_ALERT_CARDS} of {len(analysis['alerts']):,} alerts. "
+            "The alert log below has all of them."
+        )
 else:
     st.caption("No alert was triggered by the current illustrative rules.")
 

@@ -39,3 +39,15 @@ secondaryBackgroundColor = "#1B1E3A"
 textColor = "#F3F5F9"
 font = "Geist"
 headingFont = "Big Shoulders Display"
+
+[theme.light.sidebar]
+primaryColor = "#FFFFFF"
+backgroundColor = "#000055"
+secondaryBackgroundColor = "#1A1A66"
+textColor = "#E9EBFA"
+
+[theme.dark.sidebar]
+primaryColor = "#FFFFFF"
+backgroundColor = "#0A0B22"
+secondaryBackgroundColor = "#1B1E3A"
+textColor = "#E9EBFA"

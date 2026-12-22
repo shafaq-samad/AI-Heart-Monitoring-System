@@ -37,6 +37,8 @@ RR_COLUMNS = ["pre_rr", "post_rr"]
 RATIO_COLUMNS = ["pre_over_local", "post_over_local"]
 MAX_DROP_FRACTION = 0.2
 MAX_RR_SECONDS = 5
+MAX_RATIO = 100
+MAX_SIGNAL = 1e6
 NORMALISE_EPSILON = 1e-8
 
 
@@ -234,6 +236,10 @@ def validate_csv(
         )
     except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeError, ValueError):
         return _failure("File could not be read as a valid CSV.")
+    if not isinstance(frame.index, pd.RangeIndex):
+        return _failure(
+            "Rows have more values than the header. Check for extra commas."
+        )
     frame.columns = [str(column).strip() for column in frame.columns]
     if len(frame) == 0:
         return _failure("CSV contains a header but no data rows.")
@@ -287,6 +293,11 @@ def validate_csv(
             row_reasons[index].append("post_rr must be greater than 0 and no more than 5 seconds")
         if not np.isfinite(pre_ratio[index]) or not np.isfinite(post_ratio[index]):
             row_reasons[index].append("RR ratios could not be computed from the available row history")
+        elif not (0 < pre_ratio[index] <= MAX_RATIO and 0 < post_ratio[index] <= MAX_RATIO):
+            row_reasons[index].append(f"RR ratios must be greater than 0 and no more than {MAX_RATIO}")
+        if finite_rows[index] and np.max(np.abs(signal_values[index])) > MAX_SIGNAL:
+            row_reasons[index].append(f"signal values must be between -{MAX_SIGNAL:,.0f} and {MAX_SIGNAL:,.0f}")
+            continue
         if finite_rows[index] and np.std(signal_values[index]) <= 1e-12:
             row_reasons[index].append("signal is flat and cannot be normalized")
         if has_labels:

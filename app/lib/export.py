@@ -586,7 +586,7 @@ def report_html(
 <div class="disclaimer">Student project. Not a medical device. Not for diagnosis or clinical use.</div>
 <section><h2>File and validation summary</h2>
 {_table(['Item', 'Value'], validation_rows)}
-<p>Beat numbering is 1-based and refers to the original file data row, excluding the header, not the position among kept rows. Alerts use a zero-based position among kept rows and map to the original data row with int(kept_rows[beat_index]) + 1.</p>
+<p>Beat numbering is 1-based and refers to the original file data row, excluding the header, not the position among kept rows. Alerts use the same numbers.</p>
 <p>Model variant and seed: {_escape(model_label)}.</p></section>
 {class_section}
 {recorded_section}

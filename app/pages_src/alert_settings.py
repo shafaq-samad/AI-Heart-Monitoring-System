@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from lib.alerts import AlertConfig, evaluate_alerts
-from theme import apply_theme, chart_colors, render_disclaimer, style_chart
+from theme import chart_colors, render_disclaimer, style_chart
 
 
 ALERT_CONFIG_KEY = "alert_config"
@@ -106,7 +106,6 @@ def _plot_demo_timeline(alerts: list[dict]) -> plt.Figure:
     return figure
 
 
-apply_theme()
 render_disclaimer()
 st.title("Alert Settings")
 st.markdown(
@@ -117,9 +116,15 @@ st.markdown(
 active_config = _read_active_config()
 if st.button("Reset to defaults", key="alert_settings_reset"):
     st.session_state[ALERT_CONFIG_KEY] = AlertConfig()
-    for widget_key in FIELD_KEYS.values():
-        st.session_state.pop(widget_key, None)
+    for field_name, widget_key in FIELD_KEYS.items():
+        st.session_state[widget_key] = getattr(AlertConfig(), field_name)
     st.rerun()
+
+for field_name, widget_key in FIELD_KEYS.items():
+    if widget_key not in st.session_state:
+        value = getattr(active_config, field_name)
+        is_count = field_name in ("vent_beats_threshold", "vent_window")
+        st.session_state[widget_key] = int(value) if is_count else float(value)
 
 with st.form("alert_settings_form"):
     ventricular_column, window_column = st.columns(2)
@@ -129,7 +134,6 @@ with st.form("alert_settings_form"):
             min_value=1,
             max_value=30,
             step=1,
-            value=active_config.vent_beats_threshold,
             key=FIELD_KEYS["vent_beats_threshold"],
             help="Number of ventricular predictions required within the rolling window.",
         )
@@ -139,7 +143,6 @@ with st.form("alert_settings_form"):
             min_value=1,
             max_value=30,
             step=1,
-            value=active_config.vent_window,
             key=FIELD_KEYS["vent_window"],
             help="Number of most recent beats checked by the ventricular rule.",
         )
@@ -150,7 +153,6 @@ with st.form("alert_settings_form"):
             min_value=1.0,
             max_value=240.0,
             step=1.0,
-            value=float(active_config.hr_threshold_bpm),
             key=FIELD_KEYS["hr_threshold_bpm"],
             help="High heart rate means strictly above this value.",
         )
@@ -160,7 +162,6 @@ with st.form("alert_settings_form"):
             min_value=0.0,
             max_value=240.0,
             step=1.0,
-            value=float(active_config.low_hr_threshold_bpm),
             key=FIELD_KEYS["low_hr_threshold_bpm"],
             help="Low heart rate means strictly below this value.",
         )
@@ -169,7 +170,6 @@ with st.form("alert_settings_form"):
         min_value=0.0,
         max_value=1.0,
         step=0.05,
-        value=float(active_config.min_confidence),
         format="%.2f",
         key=FIELD_KEYS["min_confidence"],
         help="V predictions below this confidence are ignored by ventricular-beat rules.",

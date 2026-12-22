@@ -18,7 +18,7 @@ from src.config import FS, LEAD, RAW_DIR, ROOT
 from src.labels import CLASSES
 from src.preprocess import bandpass
 from src.split import ALL_RECORDS, DROPPED, PACED, SAME_SUBJECT, SPLITS
-from theme import apply_theme, chart_colors, render_disclaimer, style_chart
+from theme import chart_colors, render_disclaimer, style_chart
 
 
 def _patient_count(record_ids: np.ndarray) -> int:
@@ -141,7 +141,6 @@ def _load_noise_segment() -> tuple[int, int, int, np.ndarray, np.ndarray]:
     raise FileNotFoundError("No raw record with a signal-quality marker was found.")
 
 
-apply_theme()
 render_disclaimer()
 st.title("Data Exploration")
 st.caption("What is in the processed MIT-BIH data and how it was prepared.")

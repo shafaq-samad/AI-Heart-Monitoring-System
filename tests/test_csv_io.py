@@ -173,6 +173,26 @@ def test_flat_signal_and_invalid_pre_rr_rows_are_dropped():
     assert "flat" in result.dropped.loc[0, "reason"].lower()
     assert all("pre_rr" in reason for reason in result.dropped["reason"].iloc[1:])
 
+    # Impossible ratios and absurd signal values are dropped, not predicted
+    for column, value in (
+        ("pre_over_local", 1e300),
+        ("pre_over_local", -5.0),
+        ("post_over_local", 0.0),
+        ("s5", 1e300),
+    ):
+        frame = _template_frame(n=10)
+        frame.loc[2, column] = value
+        result = validate_csv(_csv_bytes(frame))
+        assert result.ok
+        assert result.dropped["original_row"].tolist() == [3]
+
+    # A comma at the end of every row would shift all the columns
+    lines = _csv_bytes(_template_frame(n=5)).decode().splitlines()
+    shifted = "\n".join([lines[0], *(line + "," for line in lines[1:])])
+    result = validate_csv(shifted.encode())
+    assert not result.ok
+    assert "extra commas" in result.errors[0]
+
 
 def test_more_than_twenty_percent_bad_rows_blocks_validation():
     frame = _template_frame(5)
