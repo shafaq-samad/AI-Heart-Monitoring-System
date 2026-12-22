@@ -7,7 +7,7 @@ Upload CSV format:
 - Optional pre_over_local and post_over_local columns. If either is missing,
   the missing ratio is computed from the file's row order using the training
   definition: local is the mean of the current and up to nine preceding
-  pre_rr values, then pre_rr/local and post_rr/local are formed. Rows must be
+  usable pre_rr values, then pre_rr/local and post_rr/local are formed. Rows must be
   consecutive beats from one record when ratios are computed.
 - Optional beat_id, record, and label columns (label is N, S, V, F, or Q).
   An optional timestamp column is ignored.
@@ -36,6 +36,7 @@ SIGNAL_COLUMNS = [f"s{index}" for index in range(256)]
 RR_COLUMNS = ["pre_rr", "post_rr"]
 RATIO_COLUMNS = ["pre_over_local", "post_over_local"]
 MAX_DROP_FRACTION = 0.2
+MAX_RR_SECONDS = 5
 NORMALISE_EPSILON = 1e-8
 
 
@@ -112,17 +113,19 @@ def _read_source(
 
 
 def _compute_ratios(pre_rr: np.ndarray, post_rr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Compute training-style local RR ratios in existing file row order."""
+    """Compute training-style local RR ratios in existing file row order.
+
+    Unusable pre_rr values are left out of the local average, so one bad row
+    does not take the nine rows after it down as well.
+    """
+    usable = np.isfinite(pre_rr) & (pre_rr > 0) & (pre_rr <= MAX_RR_SECONDS)
     pre_ratio = np.full(len(pre_rr), np.nan, dtype=np.float64)
     post_ratio = np.full(len(pre_rr), np.nan, dtype=np.float64)
     for index in range(len(pre_rr)):
         start = max(0, index - 9)
-        local_values = pre_rr[start : index + 1]
-        if not np.isfinite(local_values).all() or not np.isfinite(post_rr[index]):
+        if not usable[index] or not np.isfinite(post_rr[index]):
             continue
-        local = float(np.mean(local_values))
-        if local <= 0 or not np.isfinite(local):
-            continue
+        local = float(np.mean(pre_rr[start : index + 1][usable[start : index + 1]]))
         pre_ratio[index] = pre_rr[index] / local
         post_ratio[index] = post_rr[index] / local
     return pre_ratio, post_ratio

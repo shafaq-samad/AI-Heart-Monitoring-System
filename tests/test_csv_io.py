@@ -349,3 +349,21 @@ def test_real_record_233_template_round_trip_and_computed_ratios():
     np.testing.assert_allclose(supplied_ratios.X, signals, atol=1e-6)
     np.testing.assert_allclose(supplied_ratios.rr, features, atol=1e-6)
     np.testing.assert_allclose(computed_ratios.rr[9:, 2:], features[9:, 2:], atol=1e-6)
+
+
+def test_one_bad_interval_does_not_drop_the_rows_after_it():
+    X, rr = _sample_arrays(30)
+    rr[:, 0] = np.linspace(0.7, 1.0, 30)
+    frame = pd.read_csv(StringIO(make_template_csv(X, rr[:, :2])))
+    clean = validate_csv(_csv_bytes(frame))
+    frame["pre_rr"] = frame["pre_rr"].astype(object)
+    frame.loc[5, "pre_rr"] = "bad"
+
+    result = validate_csv(_csv_bytes(frame))
+
+    assert result.ok
+    assert result.dropped["original_row"].tolist() == [6]
+    local = np.delete(rr[:10, 0], 5).mean()
+    np.testing.assert_allclose(result.rr[8, 2], rr[9, 0] / local, rtol=1e-9)
+    # Ten rows later the bad value is out of the window
+    np.testing.assert_allclose(result.rr[14:], clean.rr[15:], rtol=1e-12)

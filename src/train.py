@@ -53,10 +53,12 @@ def train_one(variant, seed, data):
     stop = keras.callbacks.EarlyStopping(monitor="val_f1", mode="max", patience=6, restore_best_weights=True)
     history = model.fit(
         [X[..., None], rr], y, batch_size=128, epochs=30, class_weight=weights, verbose=0,
+        validation_data=([val[0][..., None], val[1]], val[2]),
         callbacks=[ValMacroF1([val[0][..., None], val[1]], val[2]), stop],
     )
     result = {"variant": variant, "seed": seed, "epochs": len(history.history["loss"]),
-              "val_f1": float(max(history.history["val_f1"]))}
+              "val_f1": float(max(history.history["val_f1"])),
+              "history": {k: [float(v) for v in values] for k, values in history.history.items()}}
     pred = model.predict([test[0][..., None], test[1]], batch_size=1024, verbose=0).argmax(axis=1)
     result["test"] = evaluate(test[2], pred)
     return model, result

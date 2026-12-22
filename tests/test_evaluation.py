@@ -7,9 +7,12 @@ from app.lib.evaluation import (
     confusion_array,
     load_classical_results,
     load_metrics,
+    load_per_patient,
+    load_robustness,
     low_support_classes,
     normalise_rows,
     per_class_table,
+    robustness_curve,
     runs_dataframe,
     summarise_by_variant,
 )
@@ -144,3 +147,26 @@ def test_real_saved_metrics_recompute_from_confusion_matrices():
             atol=1e-6,
         )
         assert "Q" in low_support_classes(run)
+
+
+def test_patient_and_robustness_files_are_optional_and_flattened(tmp_path):
+    assert load_per_patient(tmp_path / "missing.json") is None
+    assert load_robustness(tmp_path / "missing.json") is None
+
+    sensitivity = {"N": 1.0, "S": None, "V": 0.5, "F": None, "Q": None}
+    patients = tmp_path / "patients.json"
+    patients.write_text(json.dumps({"CNN": [{
+        "record": 100, "beats": 4, "macro_f1_present": 0.8, "accuracy": 0.75,
+        "counts": {"N": 2, "S": 0, "V": 2, "F": 0, "Q": 0}, "sensitivity": sensitivity,
+    }]}))
+    table = load_per_patient(patients)["CNN"]
+    assert table.loc[0, "V_sensitivity"] == 0.5
+    assert np.isnan(table.loc[0, "S_sensitivity"])
+
+    damage = tmp_path / "damage.json"
+    row = {"test": "noise", "level": 6, "fill": None, "model": "CNN", "sensitivity": sensitivity}
+    damage.write_text(json.dumps([{**row, "seed": 1, "macro_f1": 0.2}, {**row, "seed": 2, "macro_f1": 0.4}]))
+    curve = robustness_curve(load_robustness(damage), "noise")
+    assert curve.loc[0, "mean"] == pytest.approx(0.3)
+    with pytest.raises(ValueError):
+        robustness_curve(load_robustness(damage), "gap", fill="flat")

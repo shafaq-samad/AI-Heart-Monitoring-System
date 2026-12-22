@@ -122,7 +122,8 @@ def _plot_probabilities(probabilities: np.ndarray) -> plt.Figure:
     colors = chart_colors()
     figure, axis = plt.subplots(figsize=(7, 3.2))
     bars = axis.bar(CLASSES, probabilities, color=colors["series"])
-    axis.set_ylim(0, 1)
+    axis.set_ylim(0, 1.12)  # room for the label above a full bar
+    axis.set_yticks(np.linspace(0, 1, 6))
     axis.set_ylabel("Probability")
     axis.set_title("Predicted class probabilities")
     for bar, probability in zip(bars, probabilities):

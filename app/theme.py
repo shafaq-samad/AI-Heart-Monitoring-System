@@ -27,7 +27,12 @@ def apply_theme() -> None:
                 color-mix(in srgb, CanvasText 65%, var(--navcorp-brand-navy) 35%)
             ) !important;
         }
+        [data-testid="stAppViewContainer"] h1 {
+            text-transform: uppercase;
+        }
         [data-testid="stAppViewContainer"] .block-container {
+            max-width: 1200px;
+            padding-top: 3.5rem;
             padding-bottom: 4.5rem;
         }
         [data-testid="stMetricValue"],
@@ -49,8 +54,6 @@ def apply_theme() -> None:
             left: 0;
             padding: 0.65rem 1rem;
             border-top: 1px solid color-mix(in srgb, CanvasText 22%, transparent);
-            background: transparent;
-            color: CanvasText;
             font-family: "Geist", "Segoe UI", sans-serif;
             font-size: 0.875rem;
             line-height: 1.4;
@@ -143,7 +146,11 @@ def style_chart(figure) -> None:
 
 def render_disclaimer() -> None:
     """Render the required fixed footer disclaimer."""
+    theme = f"theme.{_active_theme_type()}"
+    background = st.get_option(f"{theme}.backgroundColor") or "Canvas"
+    text = st.get_option(f"{theme}.textColor") or "CanvasText"
     st.markdown(
-        f'<div class="app-disclaimer" role="contentinfo">{DISCLAIMER}</div>',
+        f'<div class="app-disclaimer" role="contentinfo" '
+        f'style="background: {background}; color: {text}">{DISCLAIMER}</div>',
         unsafe_allow_html=True,
     )

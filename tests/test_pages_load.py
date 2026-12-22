@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 
@@ -27,6 +28,10 @@ def _assert_headings(app, expected):
     assert set(expected).issubset(actual)
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data" / "processed" / "beats.npz").is_file(),
+    reason="run src.preprocess first",
+)
 def test_data_exploration_page_loads_with_main_sections():
     app = _load_page("data_exploration")
 
@@ -57,6 +62,8 @@ def test_evaluation_page_loads_with_headline_comparison():
             "Confusion matrix",
             "Results across seeds",
             "Rare-class failures",
+            "Differences between patients",
+            "Noise and lost signal",
             "Classification time per beat",
             "Verify against saved metrics",
         },

@@ -9,11 +9,15 @@ import streamlit as st
 
 from lib.evaluation import (
     confusion_array,
+    load_classical_entries,
     load_classical_results,
     load_metrics,
+    load_per_patient,
+    load_robustness,
     low_support_classes,
     normalise_rows,
     per_class_table,
+    robustness_curve,
     runs_dataframe,
     summarise_by_variant,
 )
@@ -25,6 +29,9 @@ from theme import apply_theme, chart_colors, render_disclaimer, style_chart
 
 METRICS_PATH = MODELS_DIR / "cnn_metrics.json"
 CLASSICAL_PATH = MODELS_DIR / "classical_metrics.json"
+PATIENT_PATH = MODELS_DIR / "per_patient_metrics.json"
+ROBUSTNESS_PATH = MODELS_DIR / "robustness_metrics.json"
+MARKERS = ("o", "s", "^", "D")
 
 
 def _format_mean_std(mean: float, std: float) -> str:
@@ -79,12 +86,23 @@ def _headline_rows(
             }
         )
     else:
+        if "best_variant" in classical:
+            classical = classical[classical["best_variant"]]
+        spread = "macro_f1_mean" in classical and "val_f1_mean" in classical
         for _, result in classical.iterrows():
             rows.append(
                 {
-                    "Model": f"Classical {result['name']}",
-                    "Validation macro-F1": "Not provided",
-                    "Test macro-F1": f"{result['macro_f1']:.3f}",
+                    "Model": result["name"],
+                    "Validation macro-F1": (
+                        _format_mean_std(result["val_f1_mean"], result["val_f1_std"])
+                        if spread
+                        else "Not provided"
+                    ),
+                    "Test macro-F1": (
+                        _format_mean_std(result["macro_f1_mean"], result["macro_f1_std"])
+                        if spread
+                        else f"{result['macro_f1']:.3f}"
+                    ),
                     "Test macro-F1 N/S/V/F": f"{result['macro_f1_nsvf']:.3f}",
                     "Test accuracy": f"{result['accuracy']:.3f}",
                 }
@@ -176,6 +194,57 @@ def _plot_seed_variance(summary: pd.DataFrame) -> plt.Figure:
     return figure
 
 
+def _plot_patients(table: pd.DataFrame, model: str) -> plt.Figure:
+    colors = chart_colors()
+    ordered = table.sort_values("macro_f1_present")
+    figure, axis = plt.subplots(figsize=(10, 3.8))
+    axis.bar(ordered["record"].astype(str), ordered["macro_f1_present"], color=colors["series"][0])
+    axis.set_ylim(0, 1)
+    axis.set_xlabel("Test record")
+    axis.set_ylabel("Macro-F1")
+    axis.set_title(f"{model}: score for each test patient")
+    axis.tick_params(axis="x", rotation=90)
+    axis.set_axisbelow(True)
+    figure.tight_layout()
+    style_chart(figure)
+    return figure
+
+
+def _plot_curves(
+    curves: pd.DataFrame,
+    clean: pd.Series,
+    clean_label: str,
+    level_labels: dict,
+    xlabel: str,
+    title: str,
+) -> plt.Figure:
+    """Score against damage level, with the undamaged score as the first point."""
+    colors = chart_colors()
+    figure, axis = plt.subplots(figsize=(6, 4))
+    ticks = [clean_label, *level_labels.values()]
+    for index, (model, group) in enumerate(curves.groupby("model", sort=False)):
+        group = group.set_index("level").loc[list(level_labels)]
+        axis.errorbar(
+            range(len(ticks)),
+            [clean[model], *group["mean"]],
+            yerr=[0, *group["std"]],
+            color=colors["series"][index],
+            marker=MARKERS[index],
+            linewidth=1.8,
+            capsize=3,
+            label=model,
+        )
+    axis.set_xticks(range(len(ticks)), ticks)
+    axis.set_ylim(0, 0.6)
+    axis.set_xlabel(xlabel)
+    axis.set_ylabel("Test macro-F1")
+    axis.set_title(title)
+    axis.legend(frameon=False, fontsize=8)
+    figure.tight_layout()
+    style_chart(figure)
+    return figure
+
+
 @st.cache_data(show_spinner="Measuring model prediction time...")
 def _measure_test_time() -> float:
     X, _, rr, records = load_beats()
@@ -220,8 +289,11 @@ except FileNotFoundError as error:
 
 try:
     classical_results = load_classical_results(CLASSICAL_PATH)
-except (OSError, ValueError) as error:
-    st.error(f"Classical results could not be read: {error}")
+    classical_entries = load_classical_entries(CLASSICAL_PATH)
+    patient_tables = load_per_patient(PATIENT_PATH)
+    robustness = load_robustness(ROBUSTNESS_PATH)
+except (KeyError, OSError, ValueError) as error:
+    st.error(f"Saved results could not be read: {error}")
     st.stop()
 
 runs = metrics["runs"]
@@ -245,15 +317,34 @@ st.caption(
 )
 
 st.subheader("Headline comparison")
-st.caption("CNN rows show mean ± standard deviation across the three saved seeds.")
+st.caption("F1 values with ± are the mean and standard deviation over three seeds.")
 headline = _headline_rows(metrics, variant_summary, classical_results)
 st.dataframe(headline, hide_index=True, width="stretch")
 if classical_results is None:
     st.caption(
-        "Classical results are not present yet. Ammad can provide "
-        "models/classical_metrics.json using the schema documented by "
-        "load_classical_results in app/lib/evaluation.py."
+        "Classical results are not present yet. "
+        "Run python -m src.classical to create them."
     )
+elif "macro_f1_mean" in classical_results:
+    st.caption(
+        "Each classical model is shown with the imbalance method that did best on the "
+        "validation patients. Its N/S/V/F score and accuracy are from the first seed."
+    )
+    with st.expander("All classical models and imbalance methods"):
+        st.dataframe(
+            classical_results[
+                [
+                    "model",
+                    "variant",
+                    "val_f1_mean",
+                    "macro_f1_mean",
+                    "macro_f1_std",
+                    *(f"{name}_sensitivity" for name in CLASSES),
+                ]
+            ].round(3),
+            hide_index=True,
+            width="stretch",
+        )
 
 st.subheader("Chosen model")
 st.caption("The stored choice is based on mean validation macro-F1 across seeds.")
@@ -282,9 +373,10 @@ with chart_column:
 
 st.subheader("Confusion matrix")
 st.caption("Counts are shown with true classes as rows and predicted classes as columns.")
+inspectable_runs = [*runs, *classical_entries]
 run_labels = [
-    f"{run['variant']} · seed {run['seed']}"
-    for run in runs
+    *(f"CNN {run['variant']} · seed {run['seed']}" for run in runs),
+    *(entry["name"] for entry in classical_entries),
 ]
 default_run_index = next(
     index
@@ -293,11 +385,11 @@ default_run_index = next(
 )
 selected_run_index = st.selectbox(
     "Run to inspect",
-    options=list(range(len(runs))),
+    options=list(range(len(inspectable_runs))),
     index=default_run_index,
     format_func=lambda index: run_labels[index],
 )
-selected_run = runs[selected_run_index]
+selected_run = inspectable_runs[selected_run_index]
 counts_matrix = confusion_array(selected_run)
 normalized_matrix = normalise_rows(counts_matrix)
 counts_column, normalized_column = st.columns(2)
@@ -370,6 +462,63 @@ with st.container(border=True):
             st.write(f"- {item}")
     else:
         st.write("No classes meet the current low-sensitivity or low-support flags.")
+
+st.subheader("Differences between patients")
+if patient_tables is None:
+    st.caption("No saved results yet. Run python -m src.robustness to create them.")
+else:
+    st.caption(
+        "Each patient is scored only on the classes they have. "
+        "An empty sensitivity means the patient has no beats of that class."
+    )
+    patient_model = st.selectbox("Model", options=list(patient_tables), key="patient_model")
+    patient_table = patient_tables[patient_model]
+    patient_figure = _plot_patients(patient_table, patient_model)
+    st.pyplot(patient_figure, clear_figure=True)
+    plt.close(patient_figure)
+    with st.expander("Table of all test patients"):
+        st.dataframe(patient_table.round(3), hide_index=True, width="stretch")
+
+st.subheader("Noise and lost signal")
+if robustness is None:
+    st.caption("No saved results yet. Run python -m src.robustness to create them.")
+else:
+    st.caption(
+        "Simulated damage to the test recordings. The models were not retrained. "
+        "Bars show one standard deviation over three seeds."
+    )
+    clean_scores = robustness[robustness["test"] == "clean"].set_index("model")["macro_f1"]
+    snr_levels = sorted(robustness.loc[robustness["test"] == "noise", "level"].unique(), reverse=True)
+    gap_levels = sorted(robustness.loc[robustness["test"] == "gap", "level"].unique())
+    gap_fill = st.radio(
+        "How the lost signal is filled",
+        options=["interpolate", "flat"],
+        format_func={"interpolate": "Straight line", "flat": "Flat"}.get,
+        horizontal=True,
+    )
+    noise_column, gap_column = st.columns(2)
+    with noise_column:
+        noise_figure = _plot_curves(
+            robustness_curve(robustness, "noise"),
+            clean_scores,
+            "None",
+            {level: f"{level:.0f}" for level in snr_levels},
+            "Signal-to-noise ratio (dB), lower is noisier",
+            "Added noise",
+        )
+        st.pyplot(noise_figure, clear_figure=True)
+        plt.close(noise_figure)
+    with gap_column:
+        gap_figure = _plot_curves(
+            robustness_curve(robustness, "gap", fill=gap_fill),
+            clean_scores,
+            "0%",
+            {level: f"{level:.0%}" for level in gap_levels},
+            "Share of each beat removed",
+            "Lost signal",
+        )
+        st.pyplot(gap_figure, clear_figure=True)
+        plt.close(gap_figure)
 
 st.subheader("Classification time per beat")
 st.caption("Measures prediction time on up to 300 test beats; this does not retrain the model.")
