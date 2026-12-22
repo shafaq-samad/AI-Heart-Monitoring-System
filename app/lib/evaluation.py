@@ -10,6 +10,16 @@ from src.labels import CLASSES
 
 TRAINING_COMMAND = r".\.venv\Scripts\python.exe -m src.train"
 METRIC_NAMES = ("macro_f1", "macro_f1_nsvf", "accuracy")
+CLASSICAL_EXTRAS = (
+    "model",
+    "variant",
+    "best_variant",
+    "val_f1_mean",
+    "val_f1_std",
+    "macro_f1_mean",
+    "macro_f1_std",
+    "time_per_beat_ms",
+)
 
 
 def load_metrics(path: str | Path) -> dict[str, Any]:
@@ -129,7 +139,7 @@ def load_classical_results(
     Expected JSON schema: a list of entries, each with ``name``, ``macro_f1``,
     ``macro_f1_nsvf``, ``accuracy``, and ``per_class``. ``per_class`` maps each
     AAMI class name to an object containing ``sensitivity`` and ``precision``.
-    ``time_per_beat_ms`` is optional. Invalid or unknown schemas raise
+    The keys in ``CLASSICAL_EXTRAS`` are optional and copied when present. Invalid or unknown schemas raise
     ``ValueError`` rather than being silently interpreted.
     """
     results_path = Path(path)
@@ -154,8 +164,7 @@ def load_classical_results(
         if not isinstance(per_class, dict):
             raise ValueError(f"Classical result entry {index} per_class must be an object.")
         row = {key: entry[key] for key in required if key != "per_class"}
-        if "time_per_beat_ms" in entry:
-            row["time_per_beat_ms"] = entry["time_per_beat_ms"]
+        row.update({key: entry[key] for key in CLASSICAL_EXTRAS if key in entry})
         for class_name in CLASSES:
             class_metrics = per_class.get(class_name)
             if not isinstance(class_metrics, dict):
@@ -171,3 +180,66 @@ def load_classical_results(
                 row[f"{class_name}_{metric}"] = class_metrics[metric]
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def load_classical_entries(path: str | Path) -> list[dict[str, Any]]:
+    """Return the raw classical entries that include a confusion matrix."""
+    if load_classical_results(path) is None:
+        return []
+    entries = json.loads(Path(path).read_text(encoding="utf-8"))
+    return [entry for entry in entries if "confusion" in entry]
+
+
+def load_per_patient(path: str | Path) -> dict[str, pd.DataFrame] | None:
+    """Return one table per model with a row per test record, or None if absent."""
+    if not Path(path).is_file():
+        return None
+    tables = {}
+    for model, rows in json.loads(Path(path).read_text(encoding="utf-8")).items():
+        tables[model] = pd.DataFrame(
+            [
+                {
+                    "record": row["record"],
+                    "beats": row["beats"],
+                    "macro_f1_present": row["macro_f1_present"],
+                    "accuracy": row["accuracy"],
+                    **{f"{name}_beats": row["counts"][name] for name in CLASSES},
+                    **{f"{name}_sensitivity": row["sensitivity"][name] for name in CLASSES},
+                }
+                for row in rows
+            ]
+        ).astype({f"{name}_sensitivity": float for name in CLASSES})
+    return tables
+
+
+def load_robustness(path: str | Path) -> pd.DataFrame | None:
+    """Return simulated noise and signal-loss runs as a flat table, or None if absent."""
+    if not Path(path).is_file():
+        return None
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    return pd.DataFrame(
+        [
+            {
+                **{key: value for key, value in row.items() if key != "sensitivity"},
+                **{f"{name}_sensitivity": row["sensitivity"][name] for name in CLASSES},
+            }
+            for row in rows
+        ]
+    )
+
+
+def robustness_curve(
+    runs: pd.DataFrame,
+    test: str,
+    metric: str = "macro_f1",
+    fill: str | None = None,
+) -> pd.DataFrame:
+    """Mean and standard deviation of a metric per model and level, over the seeds."""
+    chosen = runs[runs["test"] == test]
+    if fill is not None:
+        chosen = chosen[chosen["fill"] == fill]
+    if chosen.empty:
+        raise ValueError(f"No {test!r} runs with fill {fill!r}.")
+    return (
+        chosen.groupby(["model", "level"], sort=False)[metric].agg(["mean", "std"]).reset_index()
+    )

@@ -14,5 +14,6 @@ pages = [
     st.Page(PAGES_DIR / "alert_settings.py", title="Alert Settings"),
 ]
 
+st.set_page_config(page_title="Heartbeat Classification", page_icon=":material/ecg_heart:", layout="wide")
 page = st.navigation(pages)
 page.run()

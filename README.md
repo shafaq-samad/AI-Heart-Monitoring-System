@@ -8,14 +8,42 @@ The system classifies single heartbeats from ECG recordings into the five AAMI c
 
 ## Status
 
-Data download, preprocessing, the patient split and a first CNN are done. On unseen patients the CNN finds most ventricular beats but misses most supraventricular and fusion beats. Numbers are in `models/cnn_metrics.json`. Train it with `python -m src.train`.
+The core plan is done: data pipeline, patient split, CNN, three classical models, class weights and SMOTE, noise and lost-signal tests, per-patient results and the dashboard. The report is in `reports/`.
+
+On unseen patients every model finds most ventricular beats and misses most supraventricular and fusion beats. The classical models score slightly higher than the CNN there.
+
+| Model | Test macro-F1 (mean of three seeds) |
+|---|---|
+| Always normal | 0.188 |
+| CNN with SMOTE, used in the dashboard | 0.381 |
+| Random forest with class weights | 0.409 |
+| Gradient boosting with SMOTE | 0.417 |
+| Logistic regression with class weights | 0.444 |
+
+Each model is shown with the imbalance method that did best on the validation patients. All numbers are in `models/*.json`.
+
+## Run it
+
+On Windows, create the environment in a short path. Some TensorFlow file names are too long for a deep folder.
 
 ```powershell
-py -3.14 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m src.download
-.venv\Scripts\python.exe -m src.preprocess
-.venv\Scripts\python.exe -m pytest
+python -m venv D:\hb
+D:\hb\Scripts\python.exe -m pip install -r requirements.txt
+D:\hb\Scripts\python.exe -m src.download
+D:\hb\Scripts\python.exe -m src.preprocess
+D:\hb\Scripts\python.exe -m pytest
+```
+
+Then double-click `start_app.bat`, or run `D:\hb\Scripts\python.exe -m streamlit run app/app.py`.
+
+The trained models are in the repository. To make them again:
+
+```powershell
+D:\hb\Scripts\python.exe -m src.train
+D:\hb\Scripts\python.exe -m src.classical
+D:\hb\Scripts\python.exe -m src.robustness
+D:\hb\Scripts\python.exe -m src.learning_curve
+D:\hb\Scripts\python.exe -m src.report_figures
 ```
 
 ## Classes

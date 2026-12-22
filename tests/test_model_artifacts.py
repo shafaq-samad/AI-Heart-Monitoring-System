@@ -10,6 +10,11 @@ from src.labels import CLASSES
 from src.split import SPLITS
 
 
+pytestmark = pytest.mark.skipif(
+    not (PROCESSED_DIR / "beats.npz").is_file(), reason="run src.preprocess first"
+)
+
+
 @pytest.fixture(scope="module")
 def model_artifacts():
     model = load_model()
