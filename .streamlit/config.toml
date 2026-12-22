@@ -1,0 +1,38 @@
+[server]
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+font = "Geist"
+headingFont = "Big Shoulders Display"
+
+[[theme.fontFaces]]
+family = "Geist"
+url = "app/static/fonts/Geist.woff2"
+weight = "300 800"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Big Shoulders Display"
+url = "app/static/fonts/BigShouldersDisplay.woff2"
+weight = "100 900"
+style = "normal"
+
+[theme.light]
+primaryColor = "#000055"
+backgroundColor = "#F2F3F8"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#101230"
+font = "Geist"
+headingFont = "Big Shoulders Display"
+
+[theme.dark]
+primaryColor = "#8D94D4"
+backgroundColor = "#101230"
+secondaryBackgroundColor = "#1B1E3A"
+textColor = "#F3F5F9"
+font = "Geist"
+headingFont = "Big Shoulders Display"
