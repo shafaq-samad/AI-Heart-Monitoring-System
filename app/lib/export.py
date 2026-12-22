@@ -16,21 +16,6 @@ ALERT_CONFIG_FIELDS = (
     "low_hr_threshold_bpm",
     "min_confidence",
 )
-RESULT_COLUMNS = (
-    "beat_index",
-    "predicted_class",
-    "confidence",
-    "p_N",
-    "p_S",
-    "p_V",
-    "p_F",
-    "p_Q",
-    "hr_bpm",
-    "recorded_label",
-    "match",
-)
-
-
 def sanitize_cell(value):
     """Prefix spreadsheet formula starters in text cells to prevent execution."""
     if isinstance(value, (str, np.str_)) and str(value).startswith(
@@ -53,10 +38,44 @@ def sanitize_frame(df):
     return sanitized
 
 
+def _format_number(value, decimals=None):
+    if isinstance(value, (float, np.floating)):
+        if not np.isfinite(value):
+            return ""
+        if decimals is not None:
+            return f"{float(value):.{decimals}f}"
+        return np.format_float_positional(float(value), unique=True, trim="-")
+    if isinstance(value, (int, np.integer)) and not isinstance(
+        value, (bool, np.bool_)
+    ):
+        return str(int(value))
+    return value
+
+
+def _format_results(results_df):
+    frame = sanitize_frame(results_df)
+    if "beat_index" in frame.columns and "beat_number" not in frame.columns:
+        frame = frame.rename(columns={"beat_index": "beat_number"})
+
+    decimals = {
+        "confidence": 3,
+        "hr_bpm": 1,
+        **{f"p_{class_name}": 4 for class_name in CLASS_CODES},
+    }
+    for column in frame.columns:
+        if column in decimals:
+            frame[column] = frame[column].map(
+                lambda value: _format_number(value, decimals[column])
+            )
+        elif pd.api.types.is_float_dtype(frame[column].dtype):
+            frame[column] = frame[column].map(_format_number)
+    return frame
+
+
 def results_csv(results_df, summary: dict) -> str:
     """Serialize only the per-beat table, with no metadata rows."""
     del summary
-    frame = sanitize_frame(results_df)
+    frame = _format_results(results_df)
     return frame.to_csv(index=False)
 
 
@@ -85,6 +104,11 @@ def _summary_rows(summary: dict) -> list:
     if isinstance(recorded_counts, dict):
         for class_name in CLASS_CODES:
             add(f"Recorded count {class_name}", recorded_counts.get(class_name, 0))
+
+    for note in summary.get("class_notes", []):
+        add("Class comparison note", note)
+    if summary.get("ratios_computed") is not None:
+        add("RR ratios computed from file", summary["ratios_computed"])
 
     accuracy = summary.get("accuracy_vs_labels")
     if accuracy is not None:
@@ -116,18 +140,60 @@ def _summary_rows(summary: dict) -> list:
 def summary_csv(summary: dict) -> str:
     """Serialize available summary values as a two-column item/value CSV."""
     values = summary if isinstance(summary, dict) else {}
-    frame = pd.DataFrame(_summary_rows(values), columns=["item", "value"])
-    return sanitize_frame(frame).to_csv(index=False)
+    frame = sanitize_frame(
+        pd.DataFrame(_summary_rows(values), columns=["item", "value"])
+    )
+    if not frame.empty:
+        formatted_values = []
+        for item, value in zip(frame["item"], frame["value"]):
+            if item.startswith("Heart rate ") and value is not None:
+                value = _format_number(value, 1)
+            elif item == "Accuracy vs labels (secondary)" and value is not None:
+                value = _format_number(value, 3)
+            else:
+                value = _format_number(value)
+            formatted_values.append(value)
+        frame["value"] = formatted_values
+    return frame.to_csv(index=False)
 
 
-def alerts_csv(alerts) -> str:
-    """Serialize alert events, returning a header-only CSV when there are none."""
-    columns = ["beat_index", "level", "rule", "message"]
+def _alert_rows(alerts, kept_rows=None) -> list[dict]:
+    row_map = (
+        None
+        if kept_rows is None
+        else np.asarray(kept_rows, dtype=np.int64).reshape(-1)
+    )
     rows = []
     for alert in [] if alerts is None else alerts:
-        if isinstance(alert, dict):
-            rows.append({column: alert.get(column) for column in columns})
-    return sanitize_frame(pd.DataFrame(rows, columns=columns)).to_csv(index=False)
+        if not isinstance(alert, dict):
+            continue
+        alert_index = _optional_int(alert.get("beat_index"))
+        beat_number = None
+        if alert_index is not None and alert_index >= 0:
+            if row_map is None:
+                beat_number = alert_index + 1
+            elif alert_index < len(row_map):
+                beat_number = int(row_map[alert_index]) + 1
+        rows.append(
+            {
+                "beat_number": beat_number,
+                "level": alert.get("level"),
+                "rule": alert.get("rule"),
+                "message": alert.get("message"),
+            }
+        )
+    return rows
+
+
+def alerts_csv(alerts, kept_rows=None) -> str:
+    """Serialize alerts using 1-based original file data-row numbers.
+
+    Alert beat_index values are zero-based positions among kept rows. When
+    kept_rows is supplied, the original data row is kept_rows[beat_index] + 1.
+    """
+    columns = ["beat_number", "level", "rule", "message"]
+    frame = pd.DataFrame(_alert_rows(alerts, kept_rows), columns=columns)
+    return sanitize_frame(frame).to_csv(index=False)
 
 
 def _optional_int(value):
@@ -159,7 +225,13 @@ def _class_counts(values):
     }
 
 
-def build_summary(validation, analysis, alert_config, file_name) -> dict:
+def build_summary(
+    validation,
+    analysis,
+    alert_config,
+    file_name,
+    ratios_computed: bool | None = None,
+) -> dict:
     """Build export metadata from validation, analysis, and active alert settings."""
     summary = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -197,6 +269,12 @@ def build_summary(validation, analysis, alert_config, file_name) -> dict:
         if predicted_classes is not None:
             summary["predicted_counts"] = _class_counts(predicted_classes)
 
+    if "recorded_counts" in summary and "predicted_counts" in summary:
+        summary["class_notes"] = _class_comparison_notes(
+            summary["predicted_counts"],
+            summary["recorded_counts"],
+        )
+
     accuracy = _optional_float(_get_value(analysis, "accuracy_vs_labels"))
     if accuracy is not None:
         summary["accuracy_vs_labels"] = accuracy
@@ -230,10 +308,27 @@ def build_summary(validation, analysis, alert_config, file_name) -> dict:
     if record is not None:
         summary["record"] = record
 
-    ratios_computed = _get_value(validation, "ratios_computed")
     if ratios_computed is not None:
         summary["ratios_computed"] = bool(ratios_computed)
     return summary
+
+
+def _class_comparison_notes(predicted_counts, recorded_counts) -> list[str]:
+    notes = []
+    for class_name in CLASS_CODES:
+        predicted = _optional_int(predicted_counts.get(class_name)) or 0
+        recorded = _optional_int(recorded_counts.get(class_name)) or 0
+        if predicted > 0 and recorded == 0:
+            notes.append(
+                f"Class {class_name} was predicted for {predicted} beats but none "
+                f"were recorded as {class_name} in the file"
+            )
+        elif recorded > 0 and predicted == 0:
+            notes.append(
+                f"Class {class_name} was recorded for {recorded} beats but was "
+                "never predicted"
+            )
+    return notes
 
 
 def _escape(value) -> str:
@@ -241,7 +336,7 @@ def _escape(value) -> str:
         return ""
     if isinstance(value, (float, np.floating)) and not np.isfinite(value):
         return ""
-    escaped = html.escape(str(value), quote=True)
+    escaped = html.escape(str(_format_number(value)), quote=True)
     return escaped.replace("http://", "http&#58;//").replace(
         "https://", "https&#58;//"
     )
@@ -282,6 +377,7 @@ def report_html(
     alerts,
     model_info,
     metrics_note,
+    kept_rows=None,
 ) -> str:
     """Render a self-contained, escaped HTML session report for printing.
 
@@ -301,6 +397,7 @@ def report_html(
         for alert in ([] if alerts is None else alerts)
         if isinstance(alert, dict)
     ]
+    alert_rows = _alert_rows(alert_rows, kept_rows)
 
     validation_rows = []
     for key, label in (
@@ -344,9 +441,18 @@ def report_html(
         if accuracy is not None:
             recorded_section += (
                 "<p>Accuracy versus recorded labels (secondary): "
-                f"{_escape(accuracy)}.</p>"
+                f"{_escape(_format_number(accuracy, 3))}.</p>"
             )
         recorded_section += "</section>"
+
+    class_notes = summary.get("class_notes", [])
+    class_notes_section = ""
+    if class_notes:
+        class_notes_section = (
+            "<section><h2>Class-count observations</h2><ul>"
+            + "".join(f"<li>{_escape(note)}</li>" for note in class_notes)
+            + "</ul></section>"
+        )
 
     heart_rate_rows = []
     hr_stats = summary.get("hr_stats")
@@ -357,7 +463,9 @@ def report_html(
             ("max", "Maximum"),
         ):
             if hr_stats.get(key) is not None:
-                heart_rate_rows.append((label, f"{_escape(hr_stats[key])} bpm"))
+                value = _optional_float(hr_stats[key])
+                if value is not None:
+                    heart_rate_rows.append((label, f"{value:.1f} bpm"))
 
     alert_config = summary.get("alert_config")
     config_rows = []
@@ -369,10 +477,10 @@ def report_html(
         ]
 
     alert_table = _table(
-        ["Beat index", "Level", "Rule", "Message"],
+        ["beat_number", "Level", "Rule", "Message"],
         [
             (
-                alert.get("beat_index"),
+                alert.get("beat_number"),
                 alert.get("level"),
                 alert.get("rule"),
                 alert.get("message"),
@@ -380,6 +488,7 @@ def report_html(
             for alert in alert_rows
         ],
     )
+    results = _format_results(results)
     results_table = _table(
         list(results.columns),
         results.itertuples(index=False, name=None),
@@ -440,6 +549,12 @@ def report_html(
         if alert_rows
         else "<section><h2>Alert log</h2><p>No alerts were recorded.</p></section>"
     )
+    ratio_caveat = (
+        "<li>If RR ratios were computed from file row order, the first 9 rows can "
+        "have different ratios because preceding beat history is unavailable.</li>"
+        if summary.get("ratios_computed") is True
+        else ""
+    )
 
     return f"""<!doctype html>
 <html lang="en">
@@ -471,16 +586,18 @@ def report_html(
 <div class="disclaimer">Student project. Not a medical device. Not for diagnosis or clinical use.</div>
 <section><h2>File and validation summary</h2>
 {_table(['Item', 'Value'], validation_rows)}
+<p>Beat numbering is 1-based and refers to the original file data row, excluding the header, not the position among kept rows. Alerts use a zero-based position among kept rows and map to the original data row with int(kept_rows[beat_index]) + 1.</p>
 <p>Model variant and seed: {_escape(model_label)}.</p></section>
 {class_section}
 {recorded_section}
+{class_notes_section}
 {hr_section}
 {config_section}
 {alert_section}
 <section><h2>Limitations</h2>
 <ul>
 <li>Uploaded beats are not band-pass filtered.</li>
-<li>If RR ratios were computed from file row order, the first 9 rows can have different ratios because preceding beat history is unavailable.</li>
+{ratio_caveat}
 <li>{rare_class_note}</li>
 <li>Heart rate is based on a single RR interval, so alerts can repeat when a condition clears and becomes active again.</li>
 <li>A short sample says little about model quality.</li>

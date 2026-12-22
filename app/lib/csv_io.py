@@ -17,7 +17,7 @@ Each accepted beat is normalized with the training-time per-beat formula
 already normalized by the project. The training 0.5-40 Hz band-pass is NOT
 applied to uploaded beats; this is a documented preprocessing limitation.
 
-Dropped-row and exported beat_index values use one-based data-row numbers,
+Dropped-row and exported beat_number values use one-based data-row numbers,
 excluding the header. ValidationResult.kept_rows uses zero-based indexes into
 those data rows.
 """
@@ -448,7 +448,7 @@ def results_to_dataframe(
 
     result = pd.DataFrame(
         {
-            "beat_index": validation.kept_rows + 1,
+            "beat_number": validation.kept_rows + 1,
             "predicted_class": predicted_values,
             "confidence": confidence_values,
         }

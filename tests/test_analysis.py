@@ -33,7 +33,7 @@ def test_analysis_of_real_sample_csv():
     assert probabilities.shape == (30, 5)
     assert np.allclose(probabilities.sum(axis=1), 1.0, atol=1e-6)
     assert result["results_df"].columns.tolist() == [
-        "beat_index",
+        "beat_number",
         "predicted_class",
         "confidence",
         "p_N",

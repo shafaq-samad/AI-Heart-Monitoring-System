@@ -258,7 +258,7 @@ def test_results_export_has_probabilities_and_correct_match_values():
     )
 
     assert exported.columns.tolist() == [
-        "beat_index",
+        "beat_number",
         "predicted_class",
         "confidence",
         "p_N",
@@ -270,7 +270,7 @@ def test_results_export_has_probabilities_and_correct_match_values():
         "recorded_label",
         "match",
     ]
-    assert exported["beat_index"].tolist() == [1, 2, 3]
+    assert exported["beat_number"].tolist() == [1, 2, 3]
     assert exported["match"].tolist() == [True, True, False]
     np.testing.assert_allclose(
         exported[["p_N", "p_S", "p_V", "p_F", "p_Q"]].sum(axis=1),

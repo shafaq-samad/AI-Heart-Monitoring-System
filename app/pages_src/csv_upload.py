@@ -1,4 +1,6 @@
+import csv
 import hashlib
+import io
 from pathlib import Path
 
 import matplotlib
@@ -49,6 +51,12 @@ def _analyse_upload(
 ) -> dict | None:
     validation = _validate_upload(file_hash, _file_bytes)
     return analyse_upload(validation, alert_config)
+
+
+def _ratios_computed_from_file(file_bytes: bytes) -> bool:
+    header = next(csv.reader(io.StringIO(file_bytes.decode("utf-8-sig"))), [])
+    columns = {column.strip() for column in header}
+    return not {"pre_over_local", "post_over_local"}.issubset(columns)
 
 
 def _get_alert_config() -> AlertConfig:
@@ -256,7 +264,7 @@ beat_index = st.selectbox(
     key=f"csv_upload_beat_{file_hash[:12]}",
 )
 original_row = int(validation.kept_rows[beat_index]) + 1
-st.caption(f"Original file row: {original_row}")
+st.caption(f"Original file data row, 1-based: {original_row}")
 if validation.labels is not None:
     st.write(f"Recorded label (from your file): {validation.labels[beat_index]}")
 
@@ -285,7 +293,7 @@ st.pyplot(probability_figure, clear_figure=True)
 plt.close(probability_figure)
 
 result_columns = [
-    "beat_index",
+    "beat_number",
     "predicted_class",
     "confidence",
     *(f"p_{class_name}" for class_name in CLASSES),
@@ -294,7 +302,6 @@ if validation.labels is not None:
     result_columns.extend(["recorded_label", "match"])
 results_table = analysis["results_df"][result_columns].rename(
     columns={
-        "beat_index": "Beat (original row)",
         "predicted_class": "Predicted class",
         "confidence": "Confidence",
         **{f"p_{name}": f"P({name})" for name in CLASSES},
@@ -303,6 +310,10 @@ results_table = analysis["results_df"][result_columns].rename(
     }
 )
 st.subheader("Beat predictions")
+st.caption(
+    "`beat_number` is the 1-based original file data row, excluding the header. "
+    "It is not the position among kept rows; dropped rows are accounted for."
+)
 st.dataframe(results_table, hide_index=True, use_container_width=True)
 
 st.subheader("Summary")
@@ -344,7 +355,7 @@ if analysis["alerts"]:
         with st.container(border=True):
             st.markdown(
                 f"**{level_icons[alert['level']]} {alert['level'].upper()}** "
-                f"· Beat {alert_row} · `{alert['rule']}`"
+                f"· beat_number {alert_row} · `{alert['rule']}`"
             )
             st.write(alert["message"])
 else:
@@ -366,7 +377,13 @@ if validation.labels is not None and analysis["confusion"] is not None:
 
 st.subheader("Export")
 st.caption("Reports are for demonstration, not clinical use.")
-export_summary = build_summary(validation, analysis, alert_config, source_name)
+export_summary = build_summary(
+    validation,
+    analysis,
+    alert_config,
+    source_name,
+    ratios_computed=_ratios_computed_from_file(file_bytes),
+)
 
 model_info = None
 metrics_note = None
@@ -409,7 +426,7 @@ with export_columns[0]:
 with export_columns[1]:
     st.download_button(
         "Download alert log CSV",
-        data=alerts_csv(analysis["alerts"]),
+        data=alerts_csv(analysis["alerts"], validation.kept_rows),
         file_name="alert_log.csv",
         mime="text/csv",
     )
@@ -421,6 +438,7 @@ with export_columns[1]:
             analysis["alerts"],
             model_info,
             metrics_note,
+            kept_rows=validation.kept_rows,
         ),
         file_name="session_report.html",
         mime="text/html",
